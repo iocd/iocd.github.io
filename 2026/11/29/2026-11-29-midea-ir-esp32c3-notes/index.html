@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  
+  
+  <title>ESP32-C3 + 美的空调红外定时关 · 项目笔记 | iocd</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <meta name="description" content="一句话需求：室友总忘关空调，下班回来宿舍闷热，得开门吹半小时。于是用一块 ESP32-C3 SuperMini + 一颗 940nm 发射管，做了个「倒计时到点自动发关机帧」的小盒子。后来陆续加了 OLED、局域网网页、OTA、RMT 硬件载波，最终按一下就中。 本文是从抠红外码到定稿的完整踩坑记录。所有 IP、AP 密码、设备 MAC 均已替换为占位符——这是公开博客，别把家里的真实网络信息写">
+<meta property="og:type" content="article">
+<meta property="og:title" content="ESP32-C3 + 美的空调红外定时关 · 项目笔记">
+<meta property="og:url" content="https://iocd.github.io/2026/11/29/2026-11-29-midea-ir-esp32c3-notes/index.html">
+<meta property="og:site_name" content="iocd">
+<meta property="og:description" content="一句话需求：室友总忘关空调，下班回来宿舍闷热，得开门吹半小时。于是用一块 ESP32-C3 SuperMini + 一颗 940nm 发射管，做了个「倒计时到点自动发关机帧」的小盒子。后来陆续加了 OLED、局域网网页、OTA、RMT 硬件载波，最终按一下就中。 本文是从抠红外码到定稿的完整踩坑记录。所有 IP、AP 密码、设备 MAC 均已替换为占位符——这是公开博客，别把家里的真实网络信息写">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-11-29T04:00:00.000Z">
+<meta property="article:modified_time" content="2026-11-29T04:00:00.000Z">
+<meta property="article:author" content="iocd">
+<meta property="article:tag" content="ArduinoOTA">
+<meta property="article:tag" content="ESP32-C3">
+<meta property="article:tag" content="PlatformIO">
+<meta property="article:tag" content="RMT">
+<meta property="article:tag" content="红外遥控">
+<meta name="twitter:card" content="summary">
+  
+    <link rel="alternate" href="/atom.xml" title="iocd" type="application/atom+xml">
+  
+  
+    <link rel="shortcut icon" href="/favicon.png">
+  
+  
+  
+<link rel="stylesheet" href="/css/style.css">
+
+  
+    
+<link rel="stylesheet" href="/fancybox/jquery.fancybox.min.css">
+
+  
+  
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/fork-awesome@1.2.0/css/fork-awesome.min.css">
+
+<meta name="generator" content="Hexo 8.1.2"></head>
+
+<body>
+  <div id="container">
+    <div id="wrap">
+      <header id="header">
+  <div id="banner"></div>
+  <div id="header-outer" class="outer">
+    <div id="header-title" class="inner">
+      <h1 id="logo-wrap">
+        <a href="/" id="logo">iocd</a>
+      </h1>
+      
+    </div>
+    <div id="header-inner" class="inner">
+      <nav id="main-nav">
+        <a id="main-nav-toggle" class="nav-icon"><span class="fa fa-bars"></span></a>
+        
+          <a class="main-nav-link" href="/">Home</a>
+        
+          <a class="main-nav-link" href="/archives">Archives</a>
+        
+      </nav>
+      <nav id="sub-nav">
+        
+        
+          <a class="nav-icon" href="/atom.xml" title="RSS 订阅"><span class="fa fa-rss"></span></a>
+        
+        <a class="nav-icon nav-search-btn" title="搜索"><span class="fa fa-search"></span></a>
+      </nav>
+      <div id="search-form-wrap">
+        <form action="//google.com/search" method="get" accept-charset="UTF-8" class="search-form"><input type="search" name="q" class="search-form-input" placeholder="搜索"><button type="submit" class="search-form-submit">&#xF002;</button><input type="hidden" name="sitesearch" value="https://iocd.github.io"></form>
+      </div>
+    </div>
+  </div>
+</header>
+
+      <div class="outer">
+        <section id="main"><article id="post-2026-11-29-midea-ir-esp32c3-notes" class="h-entry article article-type-post" itemprop="blogPost" itemscope itemtype="https://schema.org/BlogPosting">
+  <div class="article-meta">
+    <a href="/2026/11/29/2026-11-29-midea-ir-esp32c3-notes/" class="article-date">
+  <time class="dt-published" datetime="2026-11-29T04:00:00.000Z" itemprop="datePublished">2026-11-29</time>
+</a>
+    
+  <div class="article-category">
+    <a class="article-category-link" href="/categories/%E5%B5%8C%E5%85%A5%E5%BC%8F/">嵌入式</a>
+  </div>
+
+  </div>
+  <div class="article-inner">
+    
+    
+      <header class="article-header">
+        
+  
+    <h1 class="p-name article-title" itemprop="headline name">
+      ESP32-C3 + 美的空调红外定时关 · 项目笔记
+    </h1>
+  
+
+      </header>
+    
+    <div class="e-content article-entry" itemprop="articleBody">
+      
+        <blockquote>
+<p>一句话需求：室友总忘关空调，下班回来宿舍闷热，得开门吹半小时。<br>于是用一块 ESP32-C3 SuperMini + 一颗 940nm 发射管，做了个「倒计时到点自动发关机帧」的小盒子。<br>后来陆续加了 OLED、局域网网页、OTA、RMT 硬件载波，最终<strong>按一下就中</strong>。</p>
+<p>本文是从抠红外码到定稿的完整踩坑记录。<strong>所有 IP、AP 密码、设备 MAC 均已替换为占位符</strong>——<br>这是公开博客，别把家里的真实网络信息写上来。</p>
+</blockquote>
+<span id="more"></span>
+
+<h2 id="0-成品现在长什么样"><a href="#0-成品现在长什么样" class="headerlink" title="0. 成品现在长什么样"></a>0. 成品现在长什么样</h2><table>
+<thead>
+<tr>
+<th>层</th>
+<th>实现</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>主控</td>
+<td>ESP32-C3 SuperMini（原生 USB-CDC，4MB Flash）</td>
+</tr>
+<tr>
+<td>发射</td>
+<td>940nm 红外管，GPIO4 + GPIO10 各串 200Ω（约 21mA 峰值）</td>
+</tr>
+<tr>
+<td>显示</td>
+<td>SSD1306 128×64，I2C GPIO6&#x2F;7；中文标题 + 英文数据区</td>
+</tr>
+<tr>
+<td>交互</td>
+<td>板载 BOOT(GPIO9) 短按重新计时；局域网网页是主界面</td>
+</tr>
+<tr>
+<td>网络</td>
+<td>直连 IP（mDNS 已删）、PWA 可添加到主屏幕、NTP 实时时钟</td>
+</tr>
+<tr>
+<td>升级</td>
+<td>ArduinoOTA &#x2F; UDP 3232，不用再插 USB</td>
+</tr>
+<tr>
+<td>发射</td>
+<td><code>USE_RMT_TX=1</code> 时走芯片内置 RMT 硬件 38kHz；默认 0 保留软件基线</td>
+</tr>
+</tbody></table>
+<p>网页能：开关机、17–30℃ 滑动条、风速&#x2F;模式、15 个功能键、倒计时秒数、每日 HH:MM、<br>LED 与 OLED 网页开关（省电）、状态查询。OLED 同步显示 IP、时间、剩余倒计时、最后指令。</p>
+<p><strong>灯语</strong>（板载 LED，网页可关）：上电慢闪 3 下 → 每 2 秒短闪 → 按键闪 2 下 → 发帧常亮后快闪 3 下。</p>
+<hr>
+<h2 id="1-需求的本质"><a href="#1-需求的本质" class="headerlink" title="1. 需求的本质"></a>1. 需求的本质</h2><p>不是「做个遥控器」，是**「我回来先开门吹 30 分钟，然后它自己关」**。</p>
+<p>所以第一版逻辑刻意做成：<strong>上电不发码</strong>（不然一进门就被关了），<br><code>millis()</code> 计时到点发一次关机帧，然后歇着不反复骚扰。<br>室友又开了 &#x2F; 想再吹一会，按 BOOT 重新计时。</p>
+<blockquote>
+<p>后来发现更抗掉线的做法是发「定时 1 小时关」让空调自己倒计时，<br>但那帧构造更复杂，且 C3 断电就不管用了；最终还是自己计时最稳。</p>
+</blockquote>
+<hr>
+<h2 id="2-码从哪来（最绕的一段）"><a href="#2-码从哪来（最绕的一段）" class="headerlink" title="2. 码从哪来（最绕的一段）"></a>2. 码从哪来（最绕的一段）</h2><h3 id="2-1-分享二维码只是索引"><a href="#2-1-分享二维码只是索引" class="headerlink" title="2.1 分享二维码只是索引"></a>2.1 分享二维码只是索引</h3><p>万能遥控里「分享遥控器」扫出来是：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">miremote://controller/share?v=1&amp;si=%5B1004%2C3%2C110%2C&quot;美的&quot;%2C&quot;kk_3_110_4754&quot;%5D</span><br></pre></td></tr></table></figure>
+
+<p>解出来 <code>si = [1004, 3, 110, &quot;美的&quot;, &quot;kk_3_110_4754&quot;]</code>：<br><code>3</code>&#x3D;空调、<code>110</code>&#x3D;美的、<code>kk_3_110_4754</code>&#x3D;码库型号 ID。<br><strong>分享的是「这套遥控器」，不是「关机那一帧」</strong>，所以别指望扫出来直接是波形。</p>
+<h3 id="2-2-真正有用的是本地数据库"><a href="#2-2-真正有用的是本地数据库" class="headerlink" title="2.2 真正有用的是本地数据库"></a>2.2 真正有用的是本地数据库</h3><p>路径：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">/data/user/0/com.duokan.phone.remotecontroller/databases/ir_data</span><br></pre></td></tr></table></figure>
+
+<p>一条记录里 <code>irData.ac</code> 藏着全套：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>frequency</code></td>
+<td>38000</td>
+</tr>
+<tr>
+<td><code>300 / 301 / 302</code></td>
+<td>引导 <code>4300,4500</code> &#x2F; bit0 <code>440,640</code> &#x2F; bit1 <code>440,1750</code></td>
+</tr>
+<tr>
+<td><code>303</code></td>
+<td>帧间 <code>440,5300</code> + 重复引导</td>
+</tr>
+<tr>
+<td><code>1518 / 1522</code></td>
+<td><strong>Lua 生成器</strong>：按 <code>temperature / mode / windSpeed / power</code> 改字节再调制</td>
+</tr>
+<tr>
+<td><code>1510</code></td>
+<td><strong>已经算好的成品波形</strong>，按 &#96;</td>
+</tr>
+<tr>
+<td><code>1002</code></td>
+<td><code>124DB2FD0200FF4DB2FD0200FFAB66000000DC</code> 之类的状态模板</td>
+</tr>
+</tbody></table>
+<p><strong>结论：别手推 Lua。</strong> 空调是状态型码，温度&#x2F;模式&#x2F;风速编在同一帧里，<br>基础帧的位序、反码、校验没给全，错一位全废。<code>1510</code> 已经替你算完了。</p>
+<h3 id="2-3-协议反推（美的-R05D-类）"><a href="#2-3-协议反推（美的-R05D-类）" class="headerlink" title="2.3 协议反推（美的 R05D 类）"></a>2.3 协议反推（美的 R05D 类）</h3><p>帧结构就一句：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">A, ~A, B, ~B, C, ~C     A 固定 0xB2</span><br><span class="line">B = 风速 / 功能码</span><br><span class="line">C = 温度(高4位) | 模式(低4位)</span><br><span class="line">每字节 LSB-first 位反转 → 38kHz 调制 → 双帧重复</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li>引导 <code>4300,4500</code>，bit0 <code>440,640</code>，bit1 <code>440,1750</code>，帧尾 <code>440,5300</code></li>
+<li>单帧 100 项，双帧 <strong>200 项，总 186040µs</strong></li>
+<li><strong>关机帧</strong>：<code>B2 4D 7B 84 E0 1F</code>（B&#x3D;0x7B 关机，C&#x3D;0xE0 无定时）</li>
+<li><strong>开机 26℃ 制冷 低风</strong>：<code>B2 4D 9F 60 D0 2F</code></li>
+</ul>
+<p>关机帧反成 MSB 后与 <code>1510</code> 首段 200 项逐项一致，闭环验证通过。<br>16℃ 是特判的 18 字节帧，温度表从 17℃ 起；定时&#x2F;睡眠走加长帧，不在 6 字节表里。</p>
+<h3 id="2-4-Frida-那段：绕了远路，但记下来"><a href="#2-4-Frida-那段：绕了远路，但记下来" class="headerlink" title="2.4 Frida 那段：绕了远路，但记下来"></a>2.4 Frida 那段：绕了远路，但记下来</h3><p>本来想 hook <code>ConsumerIrManager.transmit(38000, pattern)</code> 直接抓运行时数组：</p>
+<ul>
+<li>Termux 里 <code>frida-tools</code> 包名已拆成 <code>frida-python</code> + <code>frida</code>，新版自带同版 <code>frida-server</code>（本机 17.2.14）</li>
+<li><code>-U</code> 是电脑 adb 连手机的写法，手机本机要 <code>-H 127.0.0.1:27042</code></li>
+<li>Frida ≥15.2 <strong>移除了 <code>--no-pause</code></strong>，带上直接参数报错</li>
+<li><code>-f</code> spawn 反复 <code>Failed to spawn: the connection is closed</code>；attach <code>-p &lt;PID&gt;</code> 才稳</li>
+<li><strong>进交互式 root shell 后 PATH 变了</strong>，<code>frida-ps</code> 全部 <code>inaccessible or not found</code> → 必须回普通 shell 用绝对路径</li>
+<li><code>su -c</code> 拉起 App 会闪退（uid 与 App 数据目录属主不匹配）</li>
+<li>最后：开 App 就闪退，判断是系统 App 检测 frida 环境 → <strong>放弃</strong></li>
+</ul>
+<p>但这一趟没白跑：正因为 <code>1510</code> 里已有成品波形，<strong>根本不需要 hook</strong>。<br>教训是：先翻数据库，再考虑动态注入。</p>
+<h3 id="2-5-手机红外硬件实测"><a href="#2-5-手机红外硬件实测" class="headerlink" title="2.5 手机红外硬件实测"></a>2.5 手机红外硬件实测</h3><p>用 IR Blaster 类 App 新建 Raw Signal，粘 200 项微秒数、载波 38000、repeat 1：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">legacy_raw / 38000 Hz / 200 durations, total 186040µs</span><br><span class="line">Test transmit sent.</span><br></pre></td></tr></table></figure>
+
+<p><strong>先让空调处于开机状态</strong>（关机码发给已关的机器本来就没声），<br>按一下听到「滴」+ 停机 → 码 100% 坐实。</p>
+<hr>
+<h2 id="3-硬件"><a href="#3-硬件" class="headerlink" title="3. 硬件"></a>3. 硬件</h2><h3 id="最小可跑-BOM"><a href="#最小可跑-BOM" class="headerlink" title="最小可跑 BOM"></a>最小可跑 BOM</h3><table>
+<thead>
+<tr>
+<th>件</th>
+<th>接法</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ESP32-C3 SuperMini</td>
+<td>USB 供电</td>
+</tr>
+<tr>
+<td>940nm 发射管（白色透明）</td>
+<td>长脚 → 200Ω → GPIO4；<strong>同时</strong> 200Ω → GPIO10；短脚 → GND</td>
+</tr>
+<tr>
+<td>SSD1306 OLED</td>
+<td>VCC 3V3 &#x2F; GND &#x2F; SCL GPIO7 &#x2F; SDA GPIO6，地址 0x3C</td>
+</tr>
+<tr>
+<td>BOOT 键</td>
+<td>GPIO9，内部上拉，短按重计时 &#x2F; 长按 3s 重配网</td>
+</tr>
+<tr>
+<td>板载 LED</td>
+<td>GPIO8，<strong>默认关</strong>（strapping 脚，别外接下拉）</td>
+</tr>
+</tbody></table>
+<p>双 GPIO 各串 200Ω 是「手上暂时没有三极管」的权宜：<br>每脚 <code>(3.3−1.2)/200 ≈ 10.5mA</code>，总 21mA，单脚不超载。</p>
+<blockquote>
+<p><strong>别把两个 200Ω 并联挂一个脚</strong>：单脚会吃到 21mA，超过默认驱动能力。<br><strong>GPIO2 &#x2F; 8 &#x2F; 9 是 strapping 脚</strong>，GPIO8 复位时必须为高——<br>之前 <code>rst:0x3</code> 无限重启的元凶之一就是它被拉低。</p>
+</blockquote>
+<h3 id="升级-BOM（一劳永逸）"><a href="#升级-BOM（一劳永逸）" class="headerlink" title="升级 BOM（一劳永逸）"></a>升级 BOM（一劳永逸）</h3><p>SS8050 + 1kΩ 基极电阻 + 47Ω 限流 + TSAL6200 高亮发射管 + 100nF&#x2F;10µF 去耦，<br>峰值约 58~77mA，边沿更陡、距离更远。切换时只改 <code>IR_DRIVE_MODE</code>。</p>
+<p><strong>黑色两脚「接收管」拆了</strong>：商品页把它和发射管参数列成一模一样，<br>说明是裸光电二极管，没有 38kHz 解调，接 GPIO 读不出遥控码。<br>它只能做发射回路自检（判断焊反&#x2F;虚焊），性价比太低。要真录码得补 VS1838B 三脚头。</p>
+<hr>
+<h2 id="4-烧录：手机上踩过的坑"><a href="#4-烧录：手机上踩过的坑" class="headerlink" title="4. 烧录：手机上踩过的坑"></a>4. 烧录：手机上踩过的坑</h2><p>早期用 ArduinoDroid 6.3.1 在手机上编译上传：</p>
+<ul>
+<li>C3 用<strong>芯片自带 USB-Serial&#x2F;JTAG</strong>（VID <code>303A:1001</code>），不是 CH340&#x2F;CP2102，<br>Android 串口库匹配不到驱动 → 典型 <code>no driver for device</code></li>
+<li>换手机烧录 App &#x2F; WebUSB 才通；C3 原生 USB 没有 DTR&#x2F;RTS 自动复位电路，<br>必须<strong>按住 BOOT → 点 EN → 保持 BOOT → 点 Program → 进度动了才松手</strong></li>
+<li><code>board-info</code> 能读芯片 ≠ 固件能跑：那只是 ROM 在答</li>
+</ul>
+<p>地址表（<strong>C3 是 RISC-V，bootloader 在 0x0</strong>）：</p>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>OFFSET</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>bootloader.bin</code></td>
+<td><code>0x0</code>（不是老 ESP32 的 0x1000）</td>
+</tr>
+<tr>
+<td><code>partitions.bin</code></td>
+<td><code>0x8000</code></td>
+</tr>
+<tr>
+<td><code>boot_app0.bin</code></td>
+<td><code>0xe000</code>（可选）</td>
+</tr>
+<tr>
+<td><code>firmware.bin</code></td>
+<td><code>0x10000</code></td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong><code>partitions.bin</code> 千万别挂到 OFFSET <code>0</code></strong>。<br>把 3K 的分区表写进 bootloader 位置，ROM 加载完一执行就崩，<br>表现正是每轮 <code>rst:0x3 (RTC_SW_SYS_RST)</code>、<code>Saved PC</code> 一模一样的无限重启。</p>
+</blockquote>
+<p>ArduinoDroid 只吐 <code>app.bin</code> + <code>partitions.bin</code> 两个；<code>bootloader</code> &#x2F; <code>boot_app0</code><br>属 SDK 固定资源，不随 sketch 生成。板子出厂预烧过 bootloader 时，<strong>只换 app 就能跑</strong>。</p>
+<p>PIO 里能开 <code>ARDUINO_USB_CDC_ON_BOOT=1</code>，串口终于能看日志；<br>ArduinoDroid 没暴露这个菜单项，只能看 LED 灯语。</p>
+<hr>
+<h2 id="5-PlatformIO-工程"><a href="#5-PlatformIO-工程" class="headerlink" title="5. PlatformIO 工程"></a>5. PlatformIO 工程</h2><figure class="highlight ini"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">[env:esp32c3_supermini_rmt_ota]</span></span><br><span class="line"><span class="attr">platform</span> = espressif32@<span class="number">6.4</span>.<span class="number">0</span>      <span class="comment">; Arduino 2.0.11 / IDF 4.4</span></span><br><span class="line"><span class="attr">board</span>    = esp32-c3-devkitm-<span class="number">1</span></span><br><span class="line"><span class="attr">framework</span> = ardui<span class="literal">no</span></span><br><span class="line"><span class="attr">build_flags</span> =</span><br><span class="line">  <span class="attr">-DARDUINO_USB_MODE</span>=<span class="number">1</span></span><br><span class="line">  <span class="attr">-DARDUINO_USB_CDC_ON_BOOT</span>=<span class="number">1</span></span><br><span class="line">  <span class="attr">-DUSE_RMT_TX</span>=<span class="number">1</span></span><br><span class="line"><span class="attr">lib_deps</span> = olikraus/U8g2 @ ^<span class="number">2.35</span>.<span class="number">9</span></span><br><span class="line"><span class="attr">upload_protocol</span> = espota</span><br><span class="line"><span class="attr">upload_port</span>     = &lt;设备IP&gt;</span><br></pre></td></tr></table></figure>
+
+<p>三个 env：</p>
+<table>
+<thead>
+<tr>
+<th>env</th>
+<th>用途</th>
+<th><code>USE_RMT_TX</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>esp32c3_supermini</code></td>
+<td>串口首次烧录（稳定版）</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>esp32c3_supermini_ota</code></td>
+<td>稳定版无线升级 &#x2F; 备份 bin</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>esp32c3_supermini_rmt_ota</code></td>
+<td>RMT 测试版</td>
+<td>1</td>
+</tr>
+</tbody></table>
+<p><strong>版本必须锁 6.4.0</strong>：RMT 分支用的是 <code>rmt_config_t</code> &#x2F; <code>carrier_duty_percent</code><br>这套 IDF 4.4 老 API，升到 core 3.x（IDF 5）全改名，直接编译失败。</p>
+<p>功能清单：纯 IP 访问（<code>ac-ir.local</code> 整套删了，Android 对 mDNS 时好时坏）、<br>PWA 网页、NTP 实时时钟、温度滑动条（拖动只更新数字、松手才发一帧）、<br>LED&#x2F;OLED 网页开关（OLED <code>setPowerSave(1)</code>，连 I2C 都不跑）、<br>倒计时 + 每日定点、ArduinoOTA（UDP 3232）、中文标题 + 中文开机画面（数据区英文）、<br>7 字 16×16 XBM 自绘字模。</p>
+<blockquote>
+<p>网页里的中文由手机浏览器渲染，<strong>不占 C3 flash</strong>；<br>只有 OLED 上的中文才需要进字库（改文案后重跑 <code>gen_cnfont.py</code>）。</p>
+</blockquote>
+<hr>
+<h2 id="6-两次翻车：一次只动一个变量"><a href="#6-两次翻车：一次只动一个变量" class="headerlink" title="6. 两次翻车：一次只动一个变量"></a>6. 两次翻车：一次只动一个变量</h2><p>「按下去要补好几下才响应」的根因拆解：</p>
+<table>
+<thead>
+<tr>
+<th>段</th>
+<th>耗时</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>点击 → HTTP 到达 → 开始发帧</td>
+<td>&lt; 15ms，局域网不背锅</td>
+</tr>
+<tr>
+<td>第一帧 → 空调「滴」</td>
+<td>100~200ms（空调自身不应期）</td>
+</tr>
+<tr>
+<td>双帧 + <code>REPEAT=2</code> + 帧间 <code>delay(120)</code></td>
+<td>约 500ms <code>delayMicroseconds</code> 忙等</td>
+</tr>
+<tr>
+<td>这 500ms 里 <code>handleClient()</code> 几乎不跑</td>
+<td><strong>第二下点击排队</strong> ← 体感延时主要在这</td>
+</tr>
+</tbody></table>
+<p>于是连着做了两版「优化」，<strong>两版都完全失灵，刷回上一版立刻能用</strong>：</p>
+<ol>
+<li><p><strong>LEDC + 非阻塞状态机</strong>：把发射拆成 <code>loop()</code> 每 1ms 推进一次。<br>可波形里最短段只有 <strong>440µs</strong>，一次 loop（含 <code>handleClient()</code> + <code>delay(1)</code>）轻易超过 1ms，<br>单次推进会「批量补」好几段——那几次 <code>ledcWrite/digitalWrite</code> 在几微秒内背靠背跑完，<br><strong>硬件电平只保留最后一段</strong>，中间 mark&#x2F;space 全丢，输出变成一团长载波加一长段静默。</p>
+<blockquote>
+<p>更该反省的是当时「时序模拟 ALL PASS」只核对切换时刻，没模拟「批量补段时电平被覆盖」。<br><strong>440µs 级时序必须每段真实等待，不能靠主循环调度。</strong></p>
+</blockquote>
+</li>
+<li><p><strong>pending 队列 + 砍掉 REPEAT</strong>：同样是发射链路改动，同样失灵。</p>
+</li>
+</ol>
+<p><strong>最终做法：发射代码逐字退回已验证的 v1</strong>，<br><code>REPEAT=2</code>、同步 <code>emitWave</code>、handler 先发完再回，一个字不改。<br>所有新功能（网页、时钟、LED、字模）都不碰这段。</p>
+<p>止血只做零风险的事：点击立刻高亮的<strong>乐观 UI</strong>、在途上限 2、滑条松手才发。</p>
+<hr>
+<h2 id="7-RMT：现在「灵敏」的真正原因"><a href="#7-RMT：现在「灵敏」的真正原因" class="headerlink" title="7. RMT：现在「灵敏」的真正原因"></a>7. RMT：现在「灵敏」的真正原因</h2><p>不是网速变快，是<strong>载波精度</strong>变了：软件翻 GPIO 的 13µs 半周期受<br><code>digitalWrite</code> 开销和 FreeRTOS 调度抖动，第一帧经常解不出，得靠第二帧撞运气；<br>换成硬件 38kHz 后第一帧就命中，自然不用补按。</p>
+<p><code>USE_RMT_TX</code> 的设计刻意保守：</p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>默认 <strong>0</strong></td>
+<td>不切 env 就永远跑 v1，预处理后代码与上一版逐字一致</td>
+</tr>
+<tr>
+<td>只换 <code>emitWave()</code></td>
+<td><code>fireFrame()</code> &#x2F; <code>REPEAT=2</code> &#x2F; 协议 &#x2F; 网页 &#x2F; handler 全不动</td>
+</tr>
+<tr>
+<td>不引库</td>
+<td>RMT 是 C3 芯片内置外设</td>
+</tr>
+<tr>
+<td>独立 env</td>
+<td>一条命令刷过去，一条命令刷回来</td>
+</tr>
+</tbody></table>
+<p>参数：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>clk_div</code></td>
+<td>80</td>
+<td>APB 80MHz&#x2F;80 &#x3D; 1MHz → <strong>1 tick &#x3D; 1µs</strong>，duration 直接填微秒</td>
+</tr>
+<tr>
+<td><code>carrier_en / freq / duty</code></td>
+<td>true &#x2F; 38000 &#x2F; 50%</td>
+<td>硬件产生载波，对应 v1 的 13µs&#x2F;13µs</td>
+</tr>
+<tr>
+<td><code>carrier_level</code></td>
+<td>HIGH</td>
+<td><code>level=1</code> 段输出载波（mark）</td>
+</tr>
+<tr>
+<td><code>idle_level</code></td>
+<td>LOW</td>
+<td><code>level=0</code> 段输出低（space）</td>
+</tr>
+<tr>
+<td><code>mem_block_num</code></td>
+<td>2</td>
+<td>2×64 &#x3D; 128 items，装得下 100 个</td>
+</tr>
+</tbody></table>
+<p>200 项 → <strong>100 个 <code>rmt_item32_t</code></strong>（每个装 mark+space 两段），<br><code>rmt_write_items(..., true)</code> 一次交给硬件。最大段 5300µs 在 15bit(32767) 内。</p>
+<p>RMT 只能绑一个 GPIO，所以用 <code>pinMatrixOutAttach()</code> 把同一路信号也引到 GPIO10，<br><strong>硬件级同相、零 CPU 开销</strong>，双 200Ω &#x2F; 21mA 不减半；<br>这层用 <code>__has_include</code> + <code>#ifdef RMT_SIG_OUT0_IDX</code> 兜底，缺头文件自动降级单脚。</p>
+<p><strong>PC 上的编译级校验</strong>：<code>tools/verify_rmt.py</code> 从 <code>main.cpp</code> 里原样抽出 <code>emitWave()</code>，<br>配 IDF 4.4 的 <code>rmt_item32_t</code> mock，用 g++ 真编译真运行，把 100 个 item 展开回 200 段逐项比对：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">关机 OFF(实测帧) / 开机 26C / 17C 制热 / 30C 抽湿 / 屏显开 / 全 0x00 / 全 0xFF</span><br><span class="line">→ ALL PASS (7/7 帧逐项一致)，关机帧 186040µs，最大段 5300</span><br></pre></td></tr></table></figure>
+
+<p>它证明「硬件拿到的时序」与 v1 完全一致，真机上唯一待验证的只剩「外设配置对不对」——<br>这就是单变量测试的意义。</p>
+<p><strong>诚实边界</strong>：这版<strong>还不是零阻塞</strong>。<code>wait_tx_done=true</code> 保持同步语义，<br>loop 仍被占约 500ms；<code>REPEAT</code> 仍是 2。收益在「一次命中」，不在响应速度。<br>下一步要再压，仍按一次一个变量：<code>REPEAT</code> 2→1（500ms → <del>186ms），<br>再单独出一版做整帧非阻塞查询（连点不排队、</del>93ms）。</p>
+<hr>
+<h2 id="8-手机上也能编译：Termux-proot-Debian"><a href="#8-手机上也能编译：Termux-proot-Debian" class="headerlink" title="8. 手机上也能编译：Termux + proot Debian"></a>8. 手机上也能编译：Termux + proot Debian</h2><p><strong>Termux 原生 <code>pip install platformio</code> 走不通</strong>：Android 是 bionic libc，<br>Espressif 工具链是 glibc 二进制，典型报错 <code>ld-linux-aarch64.so.1 not found</code>。<br>套一层 <strong>proot Debian(glibc aarch64)</strong> 就绕开了，<strong>不需要 root</strong>。</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">bash ~/midea-ir-pio/tools/termux_pio_setup.sh    <span class="comment"># 只跑一次：proot + venv + PIO</span></span><br><span class="line">bash ~/proot_pio_build.sh                        <span class="comment"># 默认编译 RMT 测试版</span></span><br></pre></td></tr></table></figure>
+
+<p>四个必须记住的坑：</p>
+<ol>
+<li><strong>别把 PC 上的 <code>.pio/</code> 拷过去</strong> —— 里面是 x86_64 工具链，在手机上跑不了</li>
+<li><strong>必须带 <code>-e esp32c3_supermini_rmt_ota</code></strong> —— <code>USE_RMT_TX</code> 默认 0，<br>随手 <code>pio run</code> 编出来是 v1，刷回去反而变回不够灵敏那版</li>
+<li><code>SCONSFLAGS=-j2</code> 防手机 OOM，全量编译约 10<del>20 分钟（约为 PC 的 7</del>8 倍）</li>
+<li>proot 摸不到 <code>/dev/bus/usb</code>，<strong>串口 upload 会失败</strong>；<br>但 <code>espota</code> 走网络能闭环，或把 bin 拷给手机烧录 App</li>
+</ol>
+<p>产物自动落到工程 <code>out_phone/</code> 与 <code>/sdcard/midea_backup/</code>。<br>若报 <code>Could not install package ... for &#39;linux_aarch64&#39; system</code>，<br>再跑兜底脚本补 Espressif 官方 <code>linux-arm64</code> 工具链（有 SHA256 校验）。</p>
+<hr>
+<h2 id="9-恢复卡：分三层，别一上来就三件套"><a href="#9-恢复卡：分三层，别一上来就三件套" class="headerlink" title="9. 恢复卡：分三层，别一上来就三件套"></a>9. 恢复卡：分三层，别一上来就三件套</h2><ol>
+<li><strong>先试 OTA 刷回稳定版</strong>：ArduinoOTA 只写 app 分区，bootloader &#x2F; 分区表没动过</li>
+<li><strong>OTA 死了 → USB 只刷 <code>firmware.bin @ 0x10000</code></strong>（手动进下载模式）</li>
+<li><strong>只有这几种才三个一起刷</strong>：刷错过地址 &#x2F; 点过 Erase &#x2F; 换新板 &#x2F; 串口只有 <code>ESP-ROM:</code> 无二级 bootloader</li>
+</ol>
+<blockquote>
+<p>⚠ <strong>最容易白忙的一件事</strong>：<code>esp32c3_supermini_rmt_ota/</code> 里的 <code>firmware.bin</code><br>就是那个测试版本身，拿它「恢复」&#x3D; 把同一个固件又刷一遍。<br>恢复稳定版要用 <code>esp32c3_supermini_ota/</code>（或串口 env）的 bin。</p>
+</blockquote>
+<p>出门前把稳定版三个 bin + <code>espota.py</code> + 恢复卡拷进手机，没电脑也能 full recovery。</p>
+<hr>
+<h2 id="10-十条教训"><a href="#10-十条教训" class="headerlink" title="10. 十条教训"></a>10. 十条教训</h2><ol>
+<li><strong>空调是状态帧</strong>，温度&#x2F;模式&#x2F;风速编在同一帧里，别想着改某一位；录&#x2F;生成都用完整帧</li>
+<li><strong>关机码发给已关的空调一声不吭</strong>，A&#x2F;B 测试前先开机</li>
+<li><strong>一次只动一个变量</strong> —— 两版翻车都是「非阻塞 + 载波 + 砍重发」一起上</li>
+<li><strong>微秒级时序不能用主循环调度</strong>，440µs 段会被批量补段覆盖掉</li>
+<li><strong>GPIO8 是 strapping 脚</strong>，复位必须为高；板载 LED 与外接下拉不是一回事</li>
+<li><strong>C3 的 bootloader 在 0x0</strong>，分区表 0x8000，app 0x10000；挂错地址就 <code>rst:0x3</code> 无限重启</li>
+<li><strong>发射管正对接收窗、1~2m 无遮挡</strong>，角度比功率更关键；21mA 直驱只是权宜</li>
+<li><strong>NTP 不通不影响倒计时</strong>（<code>millis()</code> 相对计时），只影响时钟显示和每日定点</li>
+<li><strong>公开仓库要脱敏</strong>：IP、AP 密码、MAC、token 一律占位符</li>
+<li><strong>先备份稳定版 bin</strong>，再试任何测试分支；OTA 一键刷回比拆板子快得多</li>
+</ol>
+<hr>
+<h2 id="附：这篇笔记怎么发上来的"><a href="#附：这篇笔记怎么发上来的" class="headerlink" title="附：这篇笔记怎么发上来的"></a>附：这篇笔记怎么发上来的</h2><p><code>iocd.github.io</code> 仓库 orphan 强推清空 → 本机 <code>hexo init</code> →<br><code>hexo-deployer-git</code> 显式 <code>branch: master</code> → 删 <code>.deploy_git</code> → <code>hexo clean &amp;&amp; hexo d -g</code>。<br>详细步骤见同仓库的《从零推送到 iocd.github.io》。</p>
+<p>相关文件：<code>midea-ir-pio.zip</code>（工程包）、<code>docs/Termux_PIO_编译环境.md</code>、<br><code>docs/手机端恢复卡.md</code>、<code>docs/BOM_购买清单.md</code>、<code>tools/verify_rmt.py</code>。</p>
+
+      
+    </div>
+    <footer class="article-footer">
+      <a data-url="https://iocd.github.io/2026/11/29/2026-11-29-midea-ir-esp32c3-notes/" data-id="cuidHlRC2MVZCsRFJD1pR-vH-" data-title="ESP32-C3 + 美的空调红外定时关 · 项目笔记" class="article-share-link"><span class="fa fa-share">分享</span></a>
+      
+      
+      
+  <ul class="article-tag-list" itemprop="keywords"><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/ArduinoOTA/" rel="tag">ArduinoOTA</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/ESP32-C3/" rel="tag">ESP32-C3</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/PlatformIO/" rel="tag">PlatformIO</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/RMT/" rel="tag">RMT</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/%E7%BA%A2%E5%A4%96%E9%81%A5%E6%8E%A7/" rel="tag">红外遥控</a></li></ul>
+
+    </footer>
+  </div>
+  
+    
+<nav id="article-nav">
+  
+    <a href="/2026/11/30/hello-world/" id="article-nav-newer" class="article-nav-link-wrap">
+      <strong class="article-nav-caption">前一篇</strong>
+      <div class="article-nav-title">
+        
+          Hello World
+        
+      </div>
+    </a>
+  
+  
+</nav>
+
+  
+</article>
+
+
+</section>
+        
+          <aside id="sidebar">
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">分类</h3>
+    <div class="widget">
+      <ul class="category-list"><li class="category-list-item"><a class="category-list-link" href="/categories/%E5%B5%8C%E5%85%A5%E5%BC%8F/">嵌入式</a></li></ul>
+    </div>
+  </div>
+
+
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">标签</h3>
+    <div class="widget">
+      <ul class="tag-list" itemprop="keywords"><li class="tag-list-item"><a class="tag-list-link" href="/tags/ArduinoOTA/" rel="tag">ArduinoOTA</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/ESP32-C3/" rel="tag">ESP32-C3</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/PlatformIO/" rel="tag">PlatformIO</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/RMT/" rel="tag">RMT</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/%E7%BA%A2%E5%A4%96%E9%81%A5%E6%8E%A7/" rel="tag">红外遥控</a></li></ul>
+    </div>
+  </div>
+
+
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">标签云</h3>
+    <div class="widget tagcloud">
+      <a href="/tags/ArduinoOTA/" style="font-size: 10px;">ArduinoOTA</a> <a href="/tags/ESP32-C3/" style="font-size: 10px;">ESP32-C3</a> <a href="/tags/PlatformIO/" style="font-size: 10px;">PlatformIO</a> <a href="/tags/RMT/" style="font-size: 10px;">RMT</a> <a href="/tags/%E7%BA%A2%E5%A4%96%E9%81%A5%E6%8E%A7/" style="font-size: 10px;">红外遥控</a>
+    </div>
+  </div>
+
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">归档</h3>
+    <div class="widget">
+      <ul class="archive-list"><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/11/">十一月 2026</a></li></ul>
+    </div>
+  </div>
+
+
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">最新文章</h3>
+    <div class="widget">
+      <ul>
+        
+          <li>
+            <a href="/2026/11/30/hello-world/">Hello World</a>
+          </li>
+        
+          <li>
+            <a href="/2026/11/29/2026-11-29-midea-ir-esp32c3-notes/">ESP32-C3 + 美的空调红外定时关 · 项目笔记</a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+
+  
+</aside>
+        
+      </div>
+      <footer id="footer">
+  
+  <div class="outer">
+    <div id="footer-info" class="inner">
+      
+      &copy; 2026 iocd<br>
+      Powered by <a href="https://hexo.io/" target="_blank">Hexo</a>
+    </div>
+  </div>
+</footer>
+
+    </div>
+    <nav id="mobile-nav">
+  
+    <a href="/" class="mobile-nav-link">Home</a>
+  
+    <a href="/archives" class="mobile-nav-link">Archives</a>
+  
+</nav>
+    
+
+
+<script src="/js/jquery-3.6.4.min.js"></script>
+
+
+
+  
+<script src="/fancybox/jquery.fancybox.min.js"></script>
+
+
+
+
+<script src="/js/script.js"></script>
+
+
+
+
+
+  </div>
+</body>
+</html>
